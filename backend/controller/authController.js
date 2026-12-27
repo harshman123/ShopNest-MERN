@@ -1,4 +1,5 @@
 
+const { randomInt } = require('node:crypto');
 const User = require('../model/user');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -20,10 +21,7 @@ const registerUser = async (req, res) => {
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    
-    // imlement jwt authentication and token generation
-    
-    
+
     // Hash the password before saving to database
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -36,37 +34,39 @@ const registerUser = async (req, res) => {
       password : hashedPassword,
     });
 
-    if(user){
-        // otp sending and verification for email conformation
-        const otp = Math.floor(100000 + Math.random() * 900000); // Generate a 6-digit OTP
-
-        // Send OTP to user's email
-        
-        const message = `welcome to shopNest, ${name}! thank you for registering with us. Your OTP for email verification is: ${otp}`;
-
-        await sendEmail(email, 'welcome to shopNest', message);
-
-        res.status(201).json({
-            _id: user._id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            token: generateToken(user._id),
-            
-        });
-    }
-    else{
-        res.status(400).json({ message: 'Invalid user data' });
-    }
-
-    res.status(201).json({ message: 'User registered successfully', user });
+    await sendVerificationCode(user);
+    res.status(201).json({ email: user.email, message: 'Check your email for a verification code' });
   } catch (error) {
-    // res.status(500).json({ message: 'Server error' });
-    console.error("Registration error:", error);
+    res.status(500).json({ message: 'Registration failed. Try logging in to request a code.' });
+  }
+};
 
-    return res.status(500).json({
-      message: "Server error"
-    });
+const sendVerificationCode = async (user) => {
+  const otp = String(randomInt(100000, 1000000));
+  user.otp = otp;
+  user.otpExpires = Date.now() + 10 * 60 * 1000;
+  await user.save();
+  await sendEmail(user.email, 'Verify your ShopNest email',
+    'Your verification code is ' + otp + '. It expires in 10 minutes.');
+};
+
+const verifyEmail = async (req, res) => {
+  const { email, otp } = req.body || {};
+  if (typeof email !== 'string' || !['string', 'number'].includes(typeof otp) || !/^\d{6}$/.test(otp)) {
+    return res.status(400).json({ message: 'Enter your email and six-digit code' });
+  }
+
+  try {
+    const user = await User.findOneAndUpdate(
+      { email, verified: false, otp: String(otp), otpExpires: { $gt: new Date() } },
+      { $set: { verified: true }, $unset: { otp: 1, otpExpires: 1 } }
+    );
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid or expired code' });
+    }
+    res.json({ message: 'Email verified. You can now log in.' });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -74,12 +74,18 @@ const registerUser = async (req, res) => {
 const loginUser = async (req, res) => {
   const { email, password } = req.body;
   try {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select('+otpExpires');
     if (user && (await bcrypt.compare(password, user.password))) {
+      if (!user.verified) {
+        if (!user.otpExpires || user.otpExpires <= Date.now()) {
+          await sendVerificationCode(user);
+        }
+        return res.status(403).json({ message: 'Verify your email using the code sent to your inbox' });
+      }
       res.json({
         _id: user._id,
         name: user.name,
-        email: user.email,  
+        email: user.email,
         role: user.role,
         token: generateToken(user._id),
     });
@@ -103,5 +109,6 @@ const getUsers = async (req, res) => {
 module.exports = {
   registerUser,
   loginUser,
+  verifyEmail,
   getUsers,
 };
