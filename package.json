@@ -1,0 +1,31 @@
+{
+  "name": "shopnest-fullstack",
+  "version": "1.0.0",
+  "description": "",
+  "keywords": [
+    "harsh",
+    "microservices"
+  ],
+  "homepage": "https://github.com/harshman123/ShopNest-MERN#readme",
+  "bugs": {
+    "url": "https://github.com/harshman123/ShopNest-MERN/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harshman123/ShopNest-MERN.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+  "install:all": "cd backend && npm install && cd ../frontend && npm install",
+  "dev:server": "cd backend && npm run dev",
+  "dev:client": "cd frontend && npm run dev",
+  "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+  "build": "cd frontend && npm run build"
+},
+  "dependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
